@@ -1,0 +1,61 @@
+# Root-Core — plugins/RootMC/root-core.yml
+# Get a free product key at {site.base}{site.keys-path} (default: https://rootmc.net/developer/keys/).
+# Leave cloud.api-base / license.api-base as RootMC unless you mirror the Worker yourself.
+
+server-name: ""
+product-key: ""
+
+# Cloudflare / RootMC edge — public URLs other hosts can override (no account tokens here).
+cloud:
+  # Worker data plane (heartbeat, economy sync, shops, …). Gen2 hosts may use https://api2.rootmc.net
+  api-base: "https://api.rootmc.net"
+  # Filled by bind into cloud.yml (shared). Optional mirror of server-id only — never put secrets here long-term.
+  server-id: ""
+  server-secret: ""
+
+license:
+  mode: operator
+  verify-remote: false
+  # Product-key bind + presence (same Worker as cloud.api-base by default)
+  api-base: "https://api.rootmc.net"
+  # Set true only on RootMC operator PCs that intentionally use the local tunnel edge
+  force-local-edge: false
+  presence-interval-minutes: 5
+  # Reachable host:port advertised on presence (required for My Servers mesh). Prefer transfer.advertise.
+  server-address: ""
+
+transfer:
+  enabled: true
+  # host:port other servers use for /goto to this host (falls back to license.server-address)
+  advertise: ""
+  poll-minutes: 1
+  evacuate-on-stop: true
+  # Preferred mesh slug when evacuating (towny / claims / …)
+  evacuate-to: ""
+  evacuate-delay-ticks: 40
+
+site:
+  base: "https://rootmc.net"
+  keys-path: "/developer/keys/"
+  # Catalog / suite auto-updater manifest (Cloudflare Pages)
+  plugins-manifest: "https://rootmc.net/plugins/manifest.json"
+
+updater:
+  enabled: true
+  # Blank = use site.plugins-manifest
+  manifest-url: ""
+  interval-hours: 6
+  plugins: []
+  only-installed: true
+  require-product-key: false
+  # After downloading newer jars, countdown via Root-Restart (same as midnight) + restart-helper
+  restart-after-update: true
+  # Only auto-restart inside the least-active (maintenance) window; otherwise defer
+  restart-in-maintenance: true
+  restart-delay-seconds: 30
+
+repair:
+  on-reload: true
+
+logging:
+  verbose: false
