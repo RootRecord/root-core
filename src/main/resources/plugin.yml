@@ -26,17 +26,19 @@ loadbefore:
   - Root-Banner
   - Root-Potions
   - Root-Restart
+  - Root-Discord
   - RootMC-Shops
   - RootHelp
 commands:
   rootcore:
-    description: Root-Core status and reload
-    usage: /rootcore <status|reload|license|update>
+    description: Root-Core status, network connect check, and reload
+    usage: /rootcore <status|connect|reload|license|update>
     permission: rootcore.admin
   goto:
     description: Transfer to another RootMC mesh server
     usage: /goto <server>
     permission: rootcore.goto
+    aliases: [toclaims, totowny, gen2, gen1, totest]
 permissions:
   rootcore.admin:
     description: Administer Root-Core

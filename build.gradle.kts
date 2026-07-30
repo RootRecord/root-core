@@ -2,7 +2,7 @@ plugins {
     java
 }
 
-version = "1.7.2"
+version = "1.7.5"
 
 dependencies {
     // Shared MySQL helper surface for operators probing connectivity later; Core does not open pools on enable.

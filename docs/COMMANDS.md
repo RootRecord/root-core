@@ -4,7 +4,7 @@
 
 | Command | Description | Permission | Usage |
 |---------|-------------|------------|-------|
-| `/rootcore` | Root-Core status and reload | `rootcore.admin` | `/rootcore <status/reload/license/update>` |
+| `/rootcore` | Root-Core status, network connect check, and reload | `rootcore.admin` | `/rootcore <status/connect/reload/license/update>` |
 | `/goto` | Transfer to another RootMC mesh server | `rootcore.goto` | `/goto <server>` |
 
 ## Permissions

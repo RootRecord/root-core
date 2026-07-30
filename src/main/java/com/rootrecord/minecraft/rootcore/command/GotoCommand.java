@@ -37,7 +37,8 @@ public final class GotoCommand implements CommandExecutor, TabCompleter {
             player.sendMessage(color("&cTransfer mesh is unavailable."));
             return true;
         }
-        if (args.length < 1) {
+        String want = args.length >= 1 ? args[0] : destinationFromAlias(label);
+        if (want == null || want.isBlank()) {
             List<MeshPeer> peers = mesh.peers();
             if (peers.isEmpty()) {
                 player.sendMessage(color("&eNo transfer peers loaded yet. Try again in a moment."));
@@ -47,9 +48,9 @@ public final class GotoCommand implements CommandExecutor, TabCompleter {
             player.sendMessage(color("&6/goto &f<server>"));
             player.sendMessage(color("&7Available: &f"
                     + peers.stream().map(MeshPeer::slug).collect(Collectors.joining("&7, &f"))));
+            player.sendMessage(color("&7Shortcuts: &f/toclaims &7· &f/totowny &7· &f/gen2"));
             return true;
         }
-        String want = args[0];
         MeshPeer dest = mesh.find(want);
         if (dest == null && mesh.stale(90_000L)) {
             player.sendMessage(color("&7Refreshing server list…"));
@@ -98,6 +99,18 @@ public final class GotoCommand implements CommandExecutor, TabCompleter {
             }
         }
         return out;
+    }
+
+    private static String destinationFromAlias(String label) {
+        if (label == null || label.isBlank()) {
+            return null;
+        }
+        return switch (label.trim().toLowerCase(Locale.ROOT)) {
+            case "toclaims", "gen2", "g2" -> "claims";
+            case "totowny", "gen1", "g1" -> "towny";
+            case "totest", "todev" -> "test";
+            default -> null;
+        };
     }
 
     private static String color(String s) {

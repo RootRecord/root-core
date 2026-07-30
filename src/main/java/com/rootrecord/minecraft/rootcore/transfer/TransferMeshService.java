@@ -2,6 +2,7 @@ package com.rootrecord.minecraft.rootcore.transfer;
 
 import com.rootrecord.minecraft.rootcore.RootCorePlugin;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -10,6 +11,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -33,6 +35,13 @@ public final class TransferMeshService {
         if (!plugin.yamlConfig().config().getBoolean("transfer.enabled", true)) {
             plugin.getLogger().info("Transfer mesh disabled (transfer.enabled=false).");
             return;
+        }
+        // Local peers first so /goto works even when the Worker mesh is down (530 / tunnel).
+        List<MeshPeer> local = loadLocalPeers();
+        if (!local.isEmpty()) {
+            peers.set(new CopyOnWriteArrayList<>(local));
+            fetchedAtMs = System.currentTimeMillis();
+            plugin.getLogger().info("Transfer mesh local peers: " + local.size() + " (API refresh still runs).");
         }
         refreshAsync();
         long minutes = Math.max(1, plugin.yamlConfig().config().getLong("transfer.poll-minutes", 1));
@@ -66,25 +75,110 @@ public final class TransferMeshService {
     }
 
     public void refreshNowBlocking() {
-        try {
-            List<MeshPeer> next = client.fetchPeers();
-            peers.set(new CopyOnWriteArrayList<>(next));
-            fetchedAtMs = System.currentTimeMillis();
-            plugin.getLogger().info("Transfer mesh loaded: " + next.size() + " peer(s).");
-        } catch (Exception ex) {
-            plugin.getLogger().warning("Transfer mesh refresh failed: " + ex.getMessage());
-        }
+        applyPeers(fetchMerged());
     }
 
     private void refreshQuiet() {
         try {
-            List<MeshPeer> next = client.fetchPeers();
-            peers.set(new CopyOnWriteArrayList<>(next));
-            fetchedAtMs = System.currentTimeMillis();
-            plugin.getLogger().info("Transfer mesh loaded: " + next.size() + " peer(s).");
+            applyPeers(fetchMerged());
+        } catch (Exception ex) {
+            plugin.getLogger().warning("Transfer mesh refresh failed: " + ex.getMessage());
+            ensureLocalFallback();
+        }
+    }
+
+    private void applyPeers(List<MeshPeer> next) {
+        if (next == null || next.isEmpty()) {
+            ensureLocalFallback();
+            return;
+        }
+        peers.set(new CopyOnWriteArrayList<>(next));
+        fetchedAtMs = System.currentTimeMillis();
+        plugin.getLogger().info("Transfer mesh loaded: " + next.size() + " peer(s).");
+    }
+
+    private List<MeshPeer> fetchMerged() {
+        List<MeshPeer> local = loadLocalPeers();
+        List<MeshPeer> remote = List.of();
+        try {
+            remote = client.fetchPeers();
         } catch (Exception ex) {
             plugin.getLogger().warning("Transfer mesh refresh failed: " + ex.getMessage());
         }
+        if (remote.isEmpty()) {
+            return local;
+        }
+        if (local.isEmpty()) {
+            return remote;
+        }
+        // Prefer API host/port when present; keep local-only peers (e.g. test) that API omitted.
+        List<MeshPeer> out = new ArrayList<>(remote);
+        for (MeshPeer lp : local) {
+            boolean seen = false;
+            for (MeshPeer rp : remote) {
+                if (rp.matches(lp.slug())) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen) {
+                out.add(lp);
+            }
+        }
+        return out;
+    }
+
+    private void ensureLocalFallback() {
+        if (!peers.get().isEmpty()) {
+            return;
+        }
+        List<MeshPeer> local = loadLocalPeers();
+        if (!local.isEmpty()) {
+            peers.set(new CopyOnWriteArrayList<>(local));
+            fetchedAtMs = System.currentTimeMillis();
+            plugin.getLogger().warning("Transfer mesh using local-peers fallback (" + local.size() + ").");
+        }
+    }
+
+    private List<MeshPeer> loadLocalPeers() {
+        ConfigurationSection section = plugin.yamlConfig().config().getConfigurationSection("transfer.local-peers");
+        if (section == null) {
+            return List.of();
+        }
+        List<MeshPeer> out = new ArrayList<>();
+        for (String key : section.getKeys(false)) {
+            if (key == null || key.isBlank()) {
+                continue;
+            }
+            ConfigurationSection peer = section.getConfigurationSection(key);
+            if (peer == null) {
+                continue;
+            }
+            if (!peer.getBoolean("enabled", true)) {
+                continue;
+            }
+            String host = peer.getString("host", "");
+            int port = peer.getInt("port", 0);
+            if (host == null || host.isBlank() || port <= 0) {
+                continue;
+            }
+            String slug = MeshPeer.normalizeAlias(key);
+            if (slug.isBlank()) {
+                slug = key.trim().toLowerCase(Locale.ROOT);
+            }
+            String label = peer.getString("label", slug);
+            List<String> aliases = peer.getStringList("aliases");
+            out.add(new MeshPeer(
+                    slug,
+                    label == null || label.isBlank() ? slug : label,
+                    host.trim(),
+                    port,
+                    peer.getString("kind", "official"),
+                    peer.getString("server-id", null),
+                    peer.contains("online") ? peer.getBoolean("online") : null,
+                    aliases == null ? List.of() : List.copyOf(aliases)));
+        }
+        return out;
     }
 
     public boolean stale(long maxAgeMs) {

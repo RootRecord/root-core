@@ -9,6 +9,7 @@ import com.rootrecord.minecraft.rootcore.config.SiteUrls;
 import com.rootrecord.minecraft.rootcore.license.LicenseConnectService;
 import com.rootrecord.minecraft.rootcore.license.LicenseGate;
 import com.rootrecord.minecraft.rootcore.license.LicenseStatus;
+import com.rootrecord.minecraft.rootcore.suite.NetworkConnectProbe;
 import com.rootrecord.minecraft.rootcore.update.CorePluginUpdater;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -46,6 +47,10 @@ public final class RootCoreCommand implements CommandExecutor, TabCompleter {
                 sendStatus(sender);
                 yield true;
             }
+            case "connect" -> {
+                sendConnect(sender);
+                yield true;
+            }
             case "reload" -> {
                 plugin.reloadCore();
                 sender.sendMessage(color("&aRoot-Core reloaded — connection files re-checked."));
@@ -73,13 +78,58 @@ public final class RootCoreCommand implements CommandExecutor, TabCompleter {
                 yield true;
             }
             default -> {
-                sender.sendMessage(color("&eUsage: /rootcore <status|reload|license|update>"));
+                sender.sendMessage(color("&eUsage: /rootcore <status|connect|reload|license|update>"));
                 yield true;
             }
         };
     }
 
+    private void sendConnect(CommandSender sender) {
+        sender.sendMessage(color("&6--- Root-Core connect ---"));
+        NetworkConnectProbe.SyncResult sync = NetworkConnectProbe.evaluateSync(plugin);
+        for (NetworkConnectProbe.Line line : sync.lines()) {
+            sender.sendMessage(color(formatProbeLine(line)));
+        }
+
+        RootCoreApi api = plugin.api();
+        LicenseConnectService connect = plugin.licenseConnect();
+        String apiBase = NetworkConnectProbe.resolveApiBase(plugin, api, connect);
+        sender.sendMessage(color("&7Probing API &f" + apiBase + "&7…"));
+
+        final boolean syncOk = sync.connected();
+        final String syncHint = sync.firstFailHint();
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            String reachErr = NetworkConnectProbe.probeApiReachable(apiBase);
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (reachErr == null) {
+                    sender.sendMessage(color("&aOK &7API reachable: &f" + apiBase));
+                } else {
+                    sender.sendMessage(color("&cFAIL &7API unreachable: &f" + reachErr));
+                }
+                boolean connected = syncOk && reachErr == null;
+                if (connected) {
+                    sender.sendMessage(color("&aNETWORK CONNECTED"));
+                } else {
+                    String hint = !syncOk
+                            ? syncHint
+                            : "Outbound HTTPS to " + apiBase + " failed — check firewall/DNS";
+                    sender.sendMessage(color("&cNETWORK INCOMPLETE &8— &f" + hint));
+                    sender.sendMessage(color("&7Guide: &fhttps://rootmc.net/wiki/plugins/network-setup/"));
+                }
+            });
+        });
+    }
+
     private void sendStatus(CommandSender sender) {
+        NetworkConnectProbe.SyncResult sync = NetworkConnectProbe.evaluateSync(plugin);
+        if (sync.connected()) {
+            sender.sendMessage(color("&aNETWORK CONNECTED &8(/rootcore connect for checklist)"));
+        } else {
+            sender.sendMessage(color(
+                    "&cNETWORK INCOMPLETE &8— &f" + sync.firstFailHint()
+                            + " &8(/rootcore connect)"));
+        }
+
         RootCoreApi api = plugin.api();
         File folder = RootRecordFolders.dir(plugin);
         RootMcDatabaseConfig.DatabaseSettings db = api.databaseSettings();
@@ -179,6 +229,14 @@ public final class RootCoreCommand implements CommandExecutor, TabCompleter {
                 "&8Future enforce: signed offline lease. Secrets never printed here."));
     }
 
+    private static String formatProbeLine(NetworkConnectProbe.Line line) {
+        return switch (line.level()) {
+            case OK -> "&aOK &7" + line.text();
+            case FAIL -> "&cFAIL &7" + line.text();
+            case WARN -> "&eWARN &7" + line.text();
+        };
+    }
+
     private static boolean isRootSuitePlugin(String name) {
         if (name == null) {
             return false;
@@ -211,7 +269,7 @@ public final class RootCoreCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 1) {
             String prefix = args[0].toLowerCase(Locale.ROOT);
-            List<String> options = List.of("status", "reload", "license", "update");
+            List<String> options = List.of("status", "connect", "reload", "license", "update");
             List<String> out = new ArrayList<>();
             for (String o : options) {
                 if (o.startsWith(prefix)) {

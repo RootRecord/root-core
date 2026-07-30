@@ -452,10 +452,10 @@ public final class CorePluginUpdater {
                 continue;
             }
             String jarVer = versionFromJarName(manifestId, name);
-            // Do not delete the jar Paper currently loaded (causes zip-closed JDA crashes).
+            // Never delete the jar Paper has open (zip-closed crashes). Quarantine it so the
+            // next boot cannot load the stale file — otherwise ambiguous dual jars loop forever.
             if (runningVer != null && jarVer != null && runningVer.equals(jarVer)) {
-                plugin.getLogger().info(
-                        "Updater keeping loaded jar " + name + " until restart (avoid zip-closed crash)");
+                quarantineLoadedJar(jar);
                 continue;
             }
             try {
@@ -464,6 +464,25 @@ public final class CorePluginUpdater {
             } catch (IOException ex) {
                 plugin.getLogger().warning("Updater could not delete " + name + ": " + ex.getMessage());
             }
+        }
+    }
+
+    /**
+     * Move a currently-loaded stale jar aside ({@code .jar} → {@code .jar.disabled}).
+     * Linux keeps the open inode for this process; Paper only discovers {@code *.jar} next boot.
+     */
+    private void quarantineLoadedJar(Path jar) {
+        String name = jar.getFileName().toString();
+        Path dest = jar.resolveSibling(name + ".disabled");
+        try {
+            Files.move(jar, dest, StandardCopyOption.REPLACE_EXISTING);
+            plugin.getLogger().info(
+                    "Updater quarantined loaded jar " + name + " → " + dest.getFileName()
+                            + " (next restart will load the newer jar only)");
+        } catch (IOException ex) {
+            plugin.getLogger().warning(
+                    "Updater could not quarantine " + name + ": " + ex.getMessage()
+                            + " — delete it manually from plugins/ to stop restart loops");
         }
     }
 

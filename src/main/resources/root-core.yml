@@ -33,6 +33,13 @@ transfer:
   # Preferred mesh slug when evacuating (towny / claims / …)
   evacuate-to: ""
   evacuate-delay-ticks: 40
+  # Offline fallback when GET /api/rootmc/transfer-mesh fails (530 / tunnel).
+  # local-peers:
+  #   claims:
+  #     host: 51.81.176.61
+  #     port: 24945
+  #     label: Claims
+  #     aliases: [gen2, g2, c]
 
 site:
   base: "https://rootmc.net"
